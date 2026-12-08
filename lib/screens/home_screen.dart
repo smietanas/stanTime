@@ -1,0 +1,656 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../models/app_state.dart';
+import '../models/day_entry.dart';
+import '../services/export_service.dart';
+import '../services/storage_service.dart';
+import '../services/update_service.dart';
+import '../utils/time_utils.dart';
+import '../version.dart' as app_version;
+import 'day_editor.dart';
+import 'details_screen.dart';
+import 'week_summary.dart';
+
+class HomeScreen extends StatefulWidget {
+  final AppState initialState;
+
+  const HomeScreen({super.key, required this.initialState});
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  late AppState _state;
+  late DateTime _month;
+  DateTime _selectedDay = DateTime.now();
+  bool _rangeMode = false;
+  DateTime? _rangeStart;
+  final Stream<DateTime> _clock = Stream.periodic(
+    const Duration(seconds: 1),
+    (_) => DateTime.now(),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _state = widget.initialState;
+    _month = DateTime(DateTime.now().year, DateTime.now().month);
+  }
+
+  Future<void> _update(AppState next) async {
+    setState(() => _state = next);
+    try {
+      await StorageService().save(next);
+    } catch (_) {
+      _snack('Nie udało się zapisać danych na urządzeniu');
+    }
+  }
+
+  void _snack(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  void _onDayTap(DateTime day) {
+    if (_rangeMode) {
+      if (_rangeStart == null) {
+        setState(() => _rangeStart = day);
+        return;
+      }
+      final start = _rangeStart!;
+      final from = start.isBefore(day) ? start : day;
+      final to = start.isBefore(day) ? day : start;
+      _update(_state.withLeaveRange(from, to, true));
+      setState(() => _rangeStart = null);
+      _snack('Urlop: ${formatDatePl(from)} – ${formatDatePl(to)}');
+      return;
+    }
+    setState(() => _selectedDay = day);
+    _showPovDialog(day);
+  }
+
+  Future<void> _showPovDialog(DateTime day) async {
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: Text(formatDateWithWeekday(day)),
+        children: [
+          SimpleDialogOption(
+            onPressed: () => Navigator.of(context).pop('day'),
+            child: const ListTile(
+              leading: Icon(Icons.calendar_today),
+              title: Text('Widok dzień'),
+              subtitle: Text('Godziny, jazda, pauzy, urlop'),
+            ),
+          ),
+          SimpleDialogOption(
+            onPressed: () => Navigator.of(context).pop('week'),
+            child: const ListTile(
+              leading: Icon(Icons.calendar_month),
+              title: Text('Widok tydzień'),
+              subtitle: Text('Statystyki całego tygodnia'),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || choice == null) return;
+    if (choice == 'day') {
+      _openDayEditor(day);
+    } else {
+      _openWeekSummary(day);
+    }
+  }
+
+  void _openDayEditor(DateTime day) {
+    final key = dateKey(day);
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (context) => DayEditor(
+        initial: _state.entryFor(day),
+        onSave: (entry) {
+          Navigator.of(context).pop();
+          _update(_state.withEntry(entry));
+        },
+        onDelete: () {
+          Navigator.of(context).pop();
+          if (!_state.entries.containsKey(key)) return;
+          final copy = Map<String, DayEntry>.from(_state.entries)..remove(key);
+          _update(AppState(entries: copy));
+        },
+      ),
+    );
+  }
+
+  void _openWeekSummary(DateTime day) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (context) => WeekSummary(
+        state: _state,
+        anchor: day,
+        onClose: () => Navigator.of(context).pop(),
+      ),
+    );
+  }
+
+  void _openDetails() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (context) => DetailsScreen(
+        state: _state,
+        onClose: () => Navigator.of(context).pop(),
+      ),
+    );
+  }
+
+  Widget _header() {
+    final today = DateTime.now();
+    final entry = _state.entryFor(today);
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [Colors.indigo.shade900, Colors.teal.shade700],
+        ),
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.local_shipping, size: 52, color: Colors.white),
+          const SizedBox(width: 14),
+          Expanded(
+            child: StreamBuilder<DateTime>(
+              stream: _clock,
+              initialData: today,
+              builder: (context, snapshot) {
+                final now = snapshot.data ?? today;
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      formatDateWithWeekday(now),
+                      style: const TextStyle(color: Colors.white70, fontSize: 13),
+                    ),
+                    Text(
+                      '${formatTimeMinutes(now.hour * 60 + now.minute)}:${now.second.toString().padLeft(2, '0')}',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 30,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              const Text('Dziś praca', style: TextStyle(color: Colors.white70, fontSize: 12)),
+              Text(
+                formatDuration(entry.workMinutes),
+                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 6),
+              const Text('Jazda', style: TextStyle(color: Colors.white70, fontSize: 12)),
+              Text(
+                formatDuration(entry.drivingMinutes),
+                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _monthControls() {
+    return Row(
+      children: [
+        IconButton(
+          icon: const Icon(Icons.chevron_left),
+          onPressed: () => setState(() {
+            _month = DateTime(_month.year, _month.month - 1);
+          }),
+        ),
+        Expanded(
+          child: Text(
+            '${kMonthNames[_month.month - 1]} ${_month.year}',
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+        ),
+        IconButton(
+          icon: const Icon(Icons.chevron_right),
+          onPressed: () => setState(() {
+            _month = DateTime(_month.year, _month.month + 1);
+          }),
+        ),
+        TextButton(
+          onPressed: () {
+            final now = DateTime.now();
+            setState(() => _month = DateTime(now.year, now.month));
+          },
+          child: const Text('Dziś'),
+        ),
+      ],
+    );
+  }
+
+  Widget _rangeControls() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(
+              _rangeMode ? Icons.beach_access : Icons.touch_app,
+              color: _rangeMode ? Colors.deepOrange : Colors.indigo,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                _rangeMode
+                    ? 'Zaznacz pierwszy i ostatni dzień urlopu'
+                    : 'Kliknij dzień, aby wybrać widok dzień / tydzień',
+                style: const TextStyle(fontSize: 13),
+              ),
+            ),
+            const Text('Tryb urlopu', style: TextStyle(fontSize: 12)),
+            Switch(
+              value: _rangeMode,
+              onChanged: (value) => setState(() {
+                _rangeMode = value;
+                _rangeStart = null;
+              }),
+            ),
+          ],
+        ),
+        if (_rangeMode && _rangeStart != null)
+          Padding(
+            padding: const EdgeInsets.only(left: 32),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Od: ${formatDateWithWeekday(_rangeStart!)} — kliknij dzień końcowy',
+                  style: const TextStyle(color: Colors.deepOrange),
+                ),
+                TextButton(
+                  onPressed: () => setState(() => _rangeStart = null),
+                  child: const Text('Wyczyść zaznaczenie'),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _dayCell(DateTime day) {
+    final entry = _state.entries[dateKey(day)];
+    final isLeave = entry?.isLeave ?? false;
+    final isRangeStart = _rangeStart != null && isSameDay(day, _rangeStart!);
+    Color background = Colors.transparent;
+    Color textColor = Colors.black87;
+    if (day.weekday == 7) {
+      background = Colors.red.shade200;
+      textColor = Colors.red.shade900;
+    } else if (day.weekday == 6) {
+      background = Colors.yellow.shade200;
+      textColor = Colors.orange.shade900;
+    }
+    if (isRangeStart) {
+      background = Colors.deepOrange.shade300;
+      textColor = Colors.white;
+    }
+    final isSelected = isSameDay(day, _selectedDay) && !_rangeMode;
+
+    return AspectRatio(
+      aspectRatio: 1,
+      child: InkWell(
+        onTap: () => _onDayTap(day),
+        borderRadius: BorderRadius.circular(10),
+        child: Container(
+          margin: const EdgeInsets.all(2),
+          decoration: BoxDecoration(
+            color: background,
+            borderRadius: BorderRadius.circular(10),
+            border: isSelected
+                ? Border.all(color: Colors.indigo, width: 2)
+                : null,
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                '${day.day}',
+                style: TextStyle(color: textColor, fontWeight: FontWeight.bold),
+              ),
+              if (isLeave)
+                Icon(Icons.beach_access, size: 13, color: textColor)
+              else if (entry != null && entry.hasData)
+                Container(
+                  width: 5,
+                  height: 5,
+                  decoration: const BoxDecoration(
+                    color: Colors.indigo,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _calendar() {
+    final first = DateTime(_month.year, _month.month, 1);
+    final daysInMonth = DateTime(_month.year, _month.month + 1, 0).day;
+    final offset = first.weekday - 1;
+    final cells = <Widget>[
+      ...List<Widget>.generate(offset, (_) => const SizedBox.shrink()),
+      ...List<Widget>.generate(daysInMonth, (index) {
+        final day = DateTime(_month.year, _month.month, index + 1);
+        return _dayCell(day);
+      }),
+    ];
+    while (cells.length % 7 != 0) {
+      cells.add(const SizedBox.shrink());
+    }
+    return Column(
+      children: [
+        Row(
+          children: kWeekdayShort
+              .map(
+                (label) => Expanded(
+                  child: Center(
+                    child: Text(
+                      label,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.grey,
+                      ),
+                    ),
+                  ),
+                ),
+              )
+              .toList(growable: false),
+        ),
+        const SizedBox(height: 4),
+        GridView.count(
+          crossAxisCount: 7,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          children: cells,
+        ),
+      ],
+    );
+  }
+
+  void _showExportDialog() {
+    final json = _state.toExportText();
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Eksport danych'),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: SingleChildScrollView(
+            child: SelectableText(
+              json,
+              style: const TextStyle(fontSize: 11, fontFamily: 'monospace'),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Zamknij'),
+          ),
+          TextButton(
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: json));
+              if (context.mounted) Navigator.of(context).pop();
+              _snack('Skopiowano do schowka');
+            },
+            child: const Text('Kopiuj'),
+          ),
+          TextButton(
+            onPressed: () async {
+              try {
+                await ExportService.share(json);
+                if (context.mounted) Navigator.of(context).pop();
+              } catch (_) {
+                _snack('Nie udało się udostępnić danych');
+              }
+            },
+            child: const Text('Udostępnij'),
+          ),
+          FilledButton(
+            onPressed: () async {
+              try {
+                await ExportService.sendByEmail(json);
+                if (context.mounted) Navigator.of(context).pop();
+              } catch (_) {
+                _snack('Nie udało się otworzyć poczty');
+              }
+            },
+            child: const Text('E-mail'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showImportDialog() {
+    final controller = TextEditingController();
+    showDialog<void>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setState) => AlertDialog(
+          title: const Text('Import danych'),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                FilledButton.icon(
+                  icon: const Icon(Icons.file_open),
+                  label: const Text('Wybierz plik JSON'),
+                  onPressed: () async {
+                    try {
+                      final text = await ExportService.pickBackupFile();
+                      if (!context.mounted) return;
+                      if (text != null) _applyImport(text, context);
+                    } catch (_) {
+                      _snack('Nie udało się odczytać pliku');
+                    }
+                  },
+                ),
+                const SizedBox(height: 12),
+                const Text('lub wklej dane z e-maila:'),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: controller,
+                  maxLines: 5,
+                  decoration: const InputDecoration(
+                    border: OutlineInputBorder(),
+                    hintText: 'Wklej JSON',
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Anuluj'),
+            ),
+            FilledButton(
+              onPressed: () => _applyImport(controller.text, context),
+              child: const Text('Wczytaj'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _applyImport(String text, BuildContext dialogContext) async {
+    try {
+      final imported = AppState.fromExportText(text);
+      if (!dialogContext.mounted) return;
+      Navigator.of(dialogContext).pop();
+      await _update(imported);
+      _snack('Wczytano ${imported.entries.length} dni');
+    } catch (_) {
+      _snack('Nieprawidłowe dane — nie udało się wczytać');
+    }
+  }
+
+  Future<void> _checkUpdate() async {
+    _snack('Sprawdzanie aktualizacji…');
+    final latest = await UpdateService.fetchLatest();
+    if (!mounted) return;
+    if (latest == null) {
+      _snack('Nie udało się pobrać informacji o aktualizacji');
+      return;
+    }
+    final current = '${app_version.appVersion} (${app_version.appBuildNumber})';
+    final isNewer = UpdateService.isNewer(
+      latest,
+      app_version.appVersion,
+      int.tryParse(app_version.appBuildNumber) ?? 0,
+    );
+    if (!isNewer) {
+      _snack('Masz najnowszą wersję $current — dostępna ${latest.label}');
+      return;
+    }
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Dostępna aktualizacja ${latest.label}'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Obecna wersja: $current'),
+            const SizedBox(height: 10),
+            Text(latest.notes.isEmpty ? 'Nowa wersja aplikacji.' : latest.notes),
+            const SizedBox(height: 10),
+            const Text(
+              'Po pobraniu otwórz plik APK, aby zainstalować nową wersję.',
+              style: TextStyle(fontSize: 12, color: Colors.grey),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Później'),
+          ),
+          FilledButton(
+            onPressed: () async {
+              try {
+                await launchUrl(
+                  Uri.parse(latest.apkUrl),
+                  mode: LaunchMode.externalApplication,
+                );
+                if (context.mounted) Navigator.of(context).pop();
+              } catch (_) {
+                _snack('Nie udało się otworzyć linku do APK');
+              }
+            },
+            child: const Text('Pobierz APK'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('stanTime'),
+        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.summarize),
+            tooltip: 'Szczegóły',
+            onPressed: _openDetails,
+          ),
+          IconButton(
+            icon: const Icon(Icons.system_update_alt),
+            tooltip: 'Sprawdź aktualizację',
+            onPressed: _checkUpdate,
+          ),
+          IconButton(
+            icon: const Icon(Icons.ios_share),
+            tooltip: 'Eksport / e-mail',
+            onPressed: _showExportDialog,
+          ),
+          IconButton(
+            icon: const Icon(Icons.file_upload),
+            tooltip: 'Import',
+            onPressed: _showImportDialog,
+          ),
+        ],
+      ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _header(),
+            const SizedBox(height: 18),
+            _monthControls(),
+            _rangeControls(),
+            const SizedBox(height: 8),
+            _calendar(),
+            const SizedBox(height: 16),
+            const Text(
+              'Sobota — żółty, niedziela — czerwony, urlop — ikona plaży.',
+              style: TextStyle(fontSize: 12, color: Colors.grey),
+            ),
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              icon: const Icon(Icons.summarize),
+              label: const Text('Szczegóły urlopów i pauz'),
+              onPressed: _openDetails,
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Wersja ${app_version.appVersion} (${app_version.appBuildNumber})',
+                    style: const TextStyle(fontSize: 12, color: Colors.grey),
+                  ),
+                ),
+                TextButton.icon(
+                  icon: const Icon(Icons.system_update_alt, size: 18),
+                  label: const Text('Sprawdź aktualizację'),
+                  onPressed: _checkUpdate,
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

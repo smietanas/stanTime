@@ -1,21 +1,22 @@
 import 'package:flutter/material.dart';
 
-const String appName = 'stanTime';
-const String appVersion = String.fromEnvironment(
-  'APP_VERSION',
-  defaultValue: 'dev',
-);
-const String appBuildNumber = String.fromEnvironment(
-  'APP_BUILD_NUMBER',
-  defaultValue: '0',
-);
+import 'models/app_state.dart';
+import 'screens/home_screen.dart';
+import 'services/storage_service.dart';
+import 'version.dart';
 
-void main() {
-  runApp(const StanTimeApp());
+export 'version.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final state = await StorageService().load();
+  runApp(StanTimeApp(initialState: state));
 }
 
 class StanTimeApp extends StatelessWidget {
-  const StanTimeApp({super.key});
+  final AppState initialState;
+
+  const StanTimeApp({super.key, required this.initialState});
 
   @override
   Widget build(BuildContext context) {
@@ -26,36 +27,7 @@ class StanTimeApp extends StatelessWidget {
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.indigo),
         useMaterial3: true,
       ),
-      home: const HomePage(),
-    );
-  }
-}
-
-class HomePage extends StatelessWidget {
-  const HomePage({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text(appName),
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-      ),
-      body: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Icon(Icons.schedule, size: 72),
-            const SizedBox(height: 16),
-            Text(
-              appName,
-              style: Theme.of(context).textTheme.headlineMedium,
-            ),
-            const SizedBox(height: 8),
-            const Text('Wersja $appVersion ($appBuildNumber)'),
-          ],
-        ),
-      ),
+      home: HomeScreen(initialState: initialState),
     );
   }
 }
