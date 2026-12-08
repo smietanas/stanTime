@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../models/app_state.dart';
 import '../models/day_entry.dart';
@@ -521,7 +520,7 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  Future<void> _checkUpdate() async {
+  Future<void> _updateApp() async {
     _snack('Sprawdzanie aktualizacji…');
     final latest = await UpdateService.fetchLatest();
     if (!mounted) return;
@@ -535,24 +534,26 @@ class _HomeScreenState extends State<HomeScreen> {
       app_version.appVersion,
       int.tryParse(app_version.appBuildNumber) ?? 0,
     );
-    if (!isNewer) {
-      _snack('Masz najnowszą wersję $current — dostępna ${latest.label}');
-      return;
-    }
     showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('Dostępna aktualizacja ${latest.label}'),
+        title: Text(
+          isNewer
+              ? 'Dostępna aktualizacja ${latest.label}'
+              : 'Masz najnowszą wersję',
+        ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text('Obecna wersja: $current'),
+            const SizedBox(height: 6),
+            Text('Dostępna wersja: ${latest.label}'),
             const SizedBox(height: 10),
             Text(latest.notes.isEmpty ? 'Nowa wersja aplikacji.' : latest.notes),
             const SizedBox(height: 10),
             const Text(
-              'Po pobraniu otwórz plik APK, aby zainstalować nową wersję.',
+              'Plik zostanie pobrany, a system zapyta o zgodę na instalację.',
               style: TextStyle(fontSize: 12, color: Colors.grey),
             ),
           ],
@@ -560,21 +561,19 @@ class _HomeScreenState extends State<HomeScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Później'),
+            child: const Text('Anuluj'),
           ),
           FilledButton(
             onPressed: () async {
               try {
-                await launchUrl(
-                  Uri.parse(latest.apkUrl),
-                  mode: LaunchMode.externalApplication,
-                );
+                await UpdateService.install(latest);
                 if (context.mounted) Navigator.of(context).pop();
+                _snack('Pobrano APK — zatwierdź instalację w systemie');
               } catch (_) {
-                _snack('Nie udało się otworzyć linku do APK');
+                _snack('Nie udało się zainstalować aktualizacji');
               }
             },
-            child: const Text('Pobierz APK'),
+            child: Text(isNewer ? 'Pobierz i zainstaluj' : 'Pobierz ponownie'),
           ),
         ],
       ),
@@ -588,25 +587,15 @@ class _HomeScreenState extends State<HomeScreen> {
         title: const Text('stanTime'),
         backgroundColor: Theme.of(context).colorScheme.inversePrimary,
         actions: [
-          IconButton(
-            icon: const Icon(Icons.summarize),
-            tooltip: 'Szczegóły',
+          TextButton.icon(
+            icon: const Icon(Icons.summarize, size: 20),
+            label: const Text('Szczegóły'),
             onPressed: _openDetails,
           ),
-          IconButton(
-            icon: const Icon(Icons.system_update_alt),
-            tooltip: 'Sprawdź aktualizację',
-            onPressed: _checkUpdate,
-          ),
-          IconButton(
-            icon: const Icon(Icons.ios_share),
-            tooltip: 'Eksport / e-mail',
-            onPressed: _showExportDialog,
-          ),
-          IconButton(
-            icon: const Icon(Icons.file_upload),
-            tooltip: 'Import',
-            onPressed: _showImportDialog,
+          TextButton.icon(
+            icon: const Icon(Icons.system_update_alt, size: 20),
+            label: const Text('Aktualizuj'),
+            onPressed: _updateApp,
           ),
         ],
       ),
@@ -627,26 +616,29 @@ class _HomeScreenState extends State<HomeScreen> {
               style: TextStyle(fontSize: 12, color: Colors.grey),
             ),
             const SizedBox(height: 12),
-            FilledButton.icon(
-              icon: const Icon(Icons.summarize),
-              label: const Text('Szczegóły urlopów i pauz'),
-              onPressed: _openDetails,
-            ),
-            const SizedBox(height: 12),
             Row(
               children: [
                 Expanded(
-                  child: Text(
-                    'Wersja ${app_version.appVersion} (${app_version.appBuildNumber})',
-                    style: const TextStyle(fontSize: 12, color: Colors.grey),
+                  child: OutlinedButton.icon(
+                    icon: const Icon(Icons.ios_share, size: 18),
+                    label: const Text('Eksport / e-mail'),
+                    onPressed: _showExportDialog,
                   ),
                 ),
-                TextButton.icon(
-                  icon: const Icon(Icons.system_update_alt, size: 18),
-                  label: const Text('Sprawdź aktualizację'),
-                  onPressed: _checkUpdate,
+                const SizedBox(width: 10),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    icon: const Icon(Icons.file_upload, size: 18),
+                    label: const Text('Import'),
+                    onPressed: _showImportDialog,
+                  ),
                 ),
               ],
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'Wersja ${app_version.appVersion} (${app_version.appBuildNumber})',
+              style: const TextStyle(fontSize: 12, color: Colors.grey),
             ),
           ],
         ),

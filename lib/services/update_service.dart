@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import 'update_install_io.dart' if (dart.library.html) 'update_install_web.dart';
+
 class UpdateInfo {
   final String version;
   final int buildNumber;
@@ -48,6 +50,9 @@ class UpdateService {
       return null;
     }
   }
+
+  static Future<void> install(UpdateInfo info) =>
+      installApk(info.apkUrl, info.version);
 
   static bool isNewer(
     UpdateInfo latest,

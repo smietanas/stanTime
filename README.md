@@ -88,10 +88,9 @@ copies it to `docs/stanTime-<version>.apk` (for example
 root `update.json` template (edit `notes` there before releasing). Commit and
 push `docs/` so GitHub Pages serves both files.
 
-In the app, tap the update icon (AppBar or bottom-right) to compare the
-installed version with `update.json`. When a newer version is published, the
-app offers to open the APK download link. Install the downloaded APK on the
-phone to complete the update.
+In the app, tap **Aktualizuj** in the top bar. The app fetches `update.json`,
+shows the available version, then downloads the APK and opens the Android
+installer. The dialog also offers to re-download the current version.
 
 > If the workflow cannot push to `main`, check **Settings → Actions → General →
 > Workflow permissions** and enable **Read and write permissions**.
