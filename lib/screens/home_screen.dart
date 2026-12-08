@@ -142,6 +142,94 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  Future<void> _applyDetailsChange(AppState next) async {
+    if (context.mounted && Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+    }
+    await _update(next);
+    if (!mounted) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _openDetails();
+    });
+  }
+
+  Future<void> _editLeaveRange(LeaveRange range) async {
+    var start = DateTime(range.start.year, range.start.month, range.start.day);
+    var end = DateTime(range.end.year, range.end.month, range.end.day);
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: const Text('Edytuj urlop'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                title: Text('Od: ${formatDatePl(start)}'),
+                trailing: TextButton(
+                  onPressed: () async {
+                    final picked = await showDatePicker(
+                      context: dialogContext,
+                      initialDate: start,
+                      firstDate: DateTime(2020),
+                      lastDate: DateTime(2100),
+                    );
+                    if (!dialogContext.mounted || picked == null) return;
+                    setDialogState(() => start = DateTime(
+                          picked.year,
+                          picked.month,
+                          picked.day,
+                        ));
+                  },
+                  child: const Text('Zmień'),
+                ),
+              ),
+              ListTile(
+                title: Text('Do: ${formatDatePl(end)}'),
+                trailing: TextButton(
+                  onPressed: () async {
+                    final picked = await showDatePicker(
+                      context: dialogContext,
+                      initialDate: end,
+                      firstDate: DateTime(2020),
+                      lastDate: DateTime(2100),
+                    );
+                    if (!dialogContext.mounted || picked == null) return;
+                    setDialogState(() => end = DateTime(
+                          picked.year,
+                          picked.month,
+                          picked.day,
+                        ));
+                  },
+                  child: const Text('Zmień'),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Anuluj'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Zapisz'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (saved != true || !mounted) return;
+    if (end.isBefore(start)) {
+      final temporary = start;
+      start = end;
+      end = temporary;
+    }
+    var next = _state.withLeaveRange(range.start, range.end, false);
+    next = next.withLeaveRange(start, end, true);
+    await _applyDetailsChange(next);
+  }
+
   void _openDetails() {
     showModalBottomSheet<void>(
       context: context,
@@ -150,6 +238,19 @@ class _HomeScreenState extends State<HomeScreen> {
       builder: (context) => DetailsScreen(
         state: _state,
         onClose: () => Navigator.of(context).pop(),
+        onEditLeave: _editLeaveRange,
+        onDeleteLeave: (range) =>
+            _applyDetailsChange(_state.withLeaveRange(range.start, range.end, false)),
+        onEditWeekend: (entry) {
+          Navigator.of(context).pop();
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _openDayEditor(parseDateKey(entry.date));
+          });
+        },
+        onDeleteWeekend: (entry) {
+          final updated = DayEntry.from(entry)..weekendBreak = null;
+          _applyDetailsChange(_state.withEntry(updated));
+        },
       ),
     );
   }

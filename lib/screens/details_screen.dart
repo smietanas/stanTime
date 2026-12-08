@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
 
 import '../models/app_state.dart';
+import '../models/day_entry.dart';
 import '../utils/time_utils.dart';
 
-class _DateRange {
+class LeaveRange {
   final DateTime start;
   final DateTime end;
 
-  const _DateRange(this.start, this.end);
+  const LeaveRange(this.start, this.end);
 
   int get days => end.difference(start).inDays + 1;
 }
@@ -15,31 +16,71 @@ class _DateRange {
 class DetailsScreen extends StatelessWidget {
   final AppState state;
   final VoidCallback onClose;
+  final ValueChanged<LeaveRange> onEditLeave;
+  final ValueChanged<LeaveRange> onDeleteLeave;
+  final ValueChanged<DayEntry> onEditWeekend;
+  final ValueChanged<DayEntry> onDeleteWeekend;
 
   const DetailsScreen({
     super.key,
     required this.state,
     required this.onClose,
+    required this.onEditLeave,
+    required this.onDeleteLeave,
+    required this.onEditWeekend,
+    required this.onDeleteWeekend,
   });
 
-  List<_DateRange> _leaveRanges(List<DateTime> dates) {
-    final result = <_DateRange>[];
+  List<LeaveRange> _leaveRanges(List<DateTime> dates) {
+    final result = <LeaveRange>[];
     if (dates.isEmpty) return result;
     var start = dates.first;
     var previous = dates.first;
     for (final date in dates.skip(1)) {
-      final next =
-          DateTime(previous.year, previous.month, previous.day + 1);
+      final next = DateTime(previous.year, previous.month, previous.day + 1);
       if (isSameDay(next, date)) {
         previous = date;
         continue;
       }
-      result.add(_DateRange(start, previous));
+      result.add(LeaveRange(start, previous));
       start = date;
       previous = date;
     }
-    result.add(_DateRange(start, previous));
+    result.add(LeaveRange(start, previous));
     return result;
+  }
+
+  void _showActions(
+    BuildContext context, {
+    required VoidCallback onEdit,
+    required VoidCallback onDelete,
+  }) {
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.edit, color: Colors.indigo),
+              title: const Text('Edytuj'),
+              onTap: () {
+                Navigator.of(context).pop();
+                onEdit();
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.delete, color: Colors.red),
+              title: const Text('Usuń'),
+              onTap: () {
+                Navigator.of(context).pop();
+                onDelete();
+              },
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
@@ -50,11 +91,11 @@ class DetailsScreen extends StatelessWidget {
         .toList(growable: false)
       ..sort();
     final ranges = _leaveRanges(leaveDates);
-    final weekendBreaks = state.entries.values
+    final weekendEntries = state.entries.values
         .where((entry) => entry.weekendBreak != null)
-        .map((entry) => entry.weekendBreak!)
         .toList(growable: false)
-      ..sort((a, b) => a.startDateTime.compareTo(b.startDateTime));
+      ..sort((a, b) => a.weekendBreak!.startDateTime
+          .compareTo(b.weekendBreak!.startDateTime));
     final totalWork =
         state.entries.values.fold<int>(0, (sum, e) => sum + e.workMinutes);
     final totalDriving =
@@ -80,8 +121,8 @@ class DetailsScreen extends StatelessWidget {
                         style: Theme.of(context).textTheme.titleLarge,
                       ),
                       const Text(
-                        'Urlopy i pauzy weekendowe',
-                        style: TextStyle(color: Colors.grey),
+                        'Przytrzymaj wpis, aby edytować lub usunąć',
+                        style: TextStyle(color: Colors.grey, fontSize: 12),
                       ),
                     ],
                   ),
@@ -112,64 +153,84 @@ class DetailsScreen extends StatelessWidget {
               )
             else
               ...ranges.map(
-                (range) => Card(
-                  child: ListTile(
-                    leading: const Icon(Icons.beach_access, color: Colors.deepOrange),
-                    title: Text(
-                      'od ${formatDateWithWeekday(range.start)} '
-                      'do ${formatDateWithWeekday(range.end)}',
-                    ),
-                    subtitle: Text(
-                      '${range.days} ${range.days == 1 ? 'dzień' : 'dni'}',
+                (range) => InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onLongPress: () => _showActions(
+                    context,
+                    onEdit: () => onEditLeave(range),
+                    onDelete: () => onDeleteLeave(range),
+                  ),
+                  child: Card(
+                    child: ListTile(
+                      leading: const Icon(
+                        Icons.beach_access,
+                        color: Colors.deepOrange,
+                      ),
+                      title: Text(
+                        'od ${formatDateWithWeekday(range.start)} '
+                        'do ${formatDateWithWeekday(range.end)}',
+                      ),
+                      subtitle: Text(
+                        '${range.days} ${range.days == 1 ? 'dzień' : 'dni'}',
+                      ),
                     ),
                   ),
                 ),
               ),
             const SizedBox(height: 20),
             Text(
-              'Pauzy weekendowe (${weekendBreaks.length})',
+              'Pauzy weekendowe (${weekendEntries.length})',
               style: Theme.of(context).textTheme.titleMedium,
             ),
             const SizedBox(height: 8),
-            if (weekendBreaks.isEmpty)
+            if (weekendEntries.isEmpty)
               const Text(
                 'Brak pauz weekendowych.',
                 style: TextStyle(color: Colors.grey),
               )
             else
-              ...weekendBreaks.map(
-                (weekend) => Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.weekend, color: Colors.deepPurple),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Od: ${formatDateWithWeekday(weekend.startDateTime)} '
-                                '${formatTimeMinutes(weekend.startMinutes)}',
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                'Do: ${formatDateWithWeekday(weekend.endDateTime)} '
-                                '${formatTimeMinutes(weekend.endMinutes)}',
-                              ),
-                            ],
+              ...weekendEntries.map((entry) {
+                final weekend = entry.weekendBreak!;
+                return InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onLongPress: () => _showActions(
+                    context,
+                    onEdit: () => onEditWeekend(entry),
+                    onDelete: () => onDeleteWeekend(entry),
+                  ),
+                  child: Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.weekend, color: Colors.deepPurple),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Od: ${formatDateWithWeekday(weekend.startDateTime)} '
+                                  '${formatTimeMinutes(weekend.startMinutes)}',
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  'Do: ${formatDateWithWeekday(weekend.endDateTime)} '
+                                  '${formatTimeMinutes(weekend.endMinutes)}',
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
-                        Text(
-                          formatDuration(weekend.totalMinutes),
-                          style: const TextStyle(fontWeight: FontWeight.bold),
-                        ),
-                      ],
+                          Text(
+                            formatDuration(weekend.totalMinutes),
+                            style: const TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-              ),
+                );
+              }),
           ],
         ),
       ),
