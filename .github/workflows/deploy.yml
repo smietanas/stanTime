@@ -38,12 +38,6 @@ jobs:
           echo "app_version=${VERSION%+*}" >> "$GITHUB_OUTPUT"
           echo "build_number=${VERSION##*+}" >> "$GITHUB_OUTPUT"
 
-      - name: Preserve release files
-        run: |
-          rm -rf /tmp/stan-release
-          mkdir -p /tmp/stan-release
-          cp docs/stanTime-*.apk docs/update.json /tmp/stan-release/ 2>/dev/null || true
-
       - name: Build web app into docs/
         run: |
           flutter build web --release \
@@ -52,10 +46,6 @@ jobs:
             --dart-define=APP_BUILD_NUMBER=${{ steps.version.outputs.build_number }} \
             --output docs
           touch docs/.nojekyll
-
-      - name: Restore release files
-        run: |
-          cp /tmp/stan-release/stanTime-*.apk /tmp/stan-release/update.json docs/ 2>/dev/null || true
 
       - name: Commit docs
         run: |

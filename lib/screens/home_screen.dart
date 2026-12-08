@@ -3,9 +3,9 @@ import 'package:flutter/services.dart';
 
 import '../models/app_state.dart';
 import '../models/day_entry.dart';
+import '../components/update_gate.dart';
 import '../services/export_service.dart';
 import '../services/storage_service.dart';
-import '../services/update_service.dart';
 import '../utils/time_utils.dart';
 import '../version.dart' as app_version;
 import 'day_editor.dart';
@@ -37,6 +37,9 @@ class _HomeScreenState extends State<HomeScreen> {
     super.initState();
     _state = widget.initialState;
     _month = DateTime(DateTime.now().year, DateTime.now().month);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      UpdateGate.requestCheck();
+    });
   }
 
   Future<void> _update(AppState next) async {
@@ -520,66 +523,6 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  Future<void> _updateApp() async {
-    _snack('Sprawdzanie aktualizacji…');
-    final latest = await UpdateService.fetchLatest();
-    if (!mounted) return;
-    if (latest == null) {
-      _snack('Nie udało się pobrać informacji o aktualizacji');
-      return;
-    }
-    final current = '${app_version.appVersion} (${app_version.appBuildNumber})';
-    final isNewer = UpdateService.isNewer(
-      latest,
-      app_version.appVersion,
-      int.tryParse(app_version.appBuildNumber) ?? 0,
-    );
-    showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(
-          isNewer
-              ? 'Dostępna aktualizacja ${latest.label}'
-              : 'Masz najnowszą wersję',
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Obecna wersja: $current'),
-            const SizedBox(height: 6),
-            Text('Dostępna wersja: ${latest.label}'),
-            const SizedBox(height: 10),
-            Text(latest.notes.isEmpty ? 'Nowa wersja aplikacji.' : latest.notes),
-            const SizedBox(height: 10),
-            const Text(
-              'Plik zostanie pobrany, a system zapyta o zgodę na instalację.',
-              style: TextStyle(fontSize: 12, color: Colors.grey),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Anuluj'),
-          ),
-          FilledButton(
-            onPressed: () async {
-              try {
-                await UpdateService.install(latest);
-                if (context.mounted) Navigator.of(context).pop();
-                _snack('Pobrano APK — zatwierdź instalację w systemie');
-              } catch (_) {
-                _snack('Nie udało się zainstalować aktualizacji');
-              }
-            },
-            child: Text(isNewer ? 'Pobierz i zainstaluj' : 'Pobierz ponownie'),
-          ),
-        ],
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -595,7 +538,7 @@ class _HomeScreenState extends State<HomeScreen> {
           TextButton.icon(
             icon: const Icon(Icons.system_update_alt, size: 20),
             label: const Text('Aktualizuj'),
-            onPressed: _updateApp,
+            onPressed: () => UpdateGate.requestCheck(showResult: true),
           ),
         ],
       ),

@@ -83,14 +83,17 @@ Run both scripts from the project root:
 ```
 
 `build_apk.ps1` builds a release APK with the version from `pubspec.yaml`,
-copies it to `docs/stanTime-<version>.apk` (for example
-`docs/stanTime-1.0.0.apk`), and generates `docs/update.json` from the
-root `update.json` template (edit `notes` there before releasing). Commit and
-push `docs/` so GitHub Pages serves both files.
+copies it to the local `instalka/stanTime-<version>.apk` folder (gitignored),
+and updates the root `version.json` with that version and the matching GitHub
+Releases URL. Upload the APK from `instalka/` as
+`app-release.apk` to a release with the tag `v<version>`, then commit and push
+`version.json`. GitHub Pages serves only the web app from `docs/`.
 
-In the app, tap **Aktualizuj** in the top bar. The app fetches `update.json`,
-shows the available version, then downloads the APK and opens the Android
-installer. The dialog also offers to re-download the current version.
+The web app is always current at https://smietanas.github.io/stanTime/
+via the link. On Android, the app checks `version.json` on startup and shows
+**Dostępna aktualizacja** when a newer version is published. Tap
+**Aktualizuj** to download the release APK and open the system installer;
+the button in the top bar repeats the check with a result message.
 
 > If the workflow cannot push to `main`, check **Settings → Actions → General →
 > Workflow permissions** and enable **Read and write permissions**.

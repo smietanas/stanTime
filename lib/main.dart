@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import 'components/update_gate.dart';
 import 'models/app_state.dart';
+import 'navigation.dart';
 import 'screens/home_screen.dart';
 import 'services/storage_service.dart';
 import 'version.dart';
@@ -23,11 +25,15 @@ class StanTimeApp extends StatelessWidget {
     return MaterialApp(
       title: appName,
       debugShowCheckedModeBanner: false,
+      navigatorKey: appNavigatorKey,
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.indigo),
         useMaterial3: true,
       ),
       home: HomeScreen(initialState: initialState),
+      builder: (context, child) => UpdateGate(
+        child: child ?? const SizedBox.shrink(),
+      ),
     );
   }
 }
