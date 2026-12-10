@@ -372,7 +372,7 @@ class _HomeScreenState extends State<HomeScreen> {
         Row(
           children: [
             Icon(
-              _rangeMode ? Icons.beach_access : Icons.touch_app,
+              _rangeMode ? Icons.flight_takeoff : Icons.touch_app,
               color: _rangeMode ? Colors.deepOrange : Colors.indigo,
             ),
             const SizedBox(width: 8),
@@ -416,9 +416,86 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _dayCell(DateTime day) {
+  static const _leaveColors = <Color>[
+    Color(0x338B5CF6),
+    Color(0x3322C55E),
+    Color(0x333B82F6),
+    Color(0x33F59E0B),
+    Color(0x3314B8A6),
+  ];
+
+  static const _leaveBorderColors = <Color>[
+    Color(0xFF7C3AED),
+    Color(0xFF16A34A),
+    Color(0xFF2563EB),
+    Color(0xFFD97706),
+    Color(0xFF0D9488),
+  ];
+
+  Map<String, int> _leaveColorIndexes() {
+    final dates = _state.entries.values
+        .where((entry) => entry.isLeave)
+        .map((entry) => parseDateKey(entry.date))
+        .toList()
+      ..sort();
+    if (dates.isEmpty) return <String, int>{};
+
+    final ranges = <LeaveRange>[];
+    var start = dates.first;
+    var previous = dates.first;
+    for (final date in dates.skip(1)) {
+      final next = DateTime(previous.year, previous.month, previous.day + 1);
+      if (isSameDay(next, date)) {
+        previous = date;
+        continue;
+      }
+      ranges.add(LeaveRange(start, previous));
+      start = date;
+      previous = date;
+    }
+    ranges.add(LeaveRange(start, previous));
+    ranges.sort((a, b) => a.start.compareTo(b.start));
+
+    final groups = <List<LeaveRange>>[];
+    for (final range in ranges) {
+      final matching = groups
+          .where(
+            (group) => group.any(
+              (other) =>
+                  !range.end.isBefore(other.start) &&
+                  !other.end.isBefore(range.start),
+            ),
+          )
+          .toList(growable: false);
+      if (matching.isEmpty) {
+        groups.add(<LeaveRange>[range]);
+        continue;
+      }
+      final merged = <LeaveRange>[range];
+      for (final group in matching) {
+        merged.addAll(group);
+        groups.remove(group);
+      }
+      groups.add(merged);
+    }
+
+    final result = <String, int>{};
+    for (var index = 0; index < groups.length; index++) {
+      for (final range in groups[index]) {
+        var day = range.start;
+        while (!day.isAfter(range.end)) {
+          result[dateKey(day)] = index;
+          day = day.add(const Duration(days: 1));
+        }
+      }
+    }
+    return result;
+  }
+
+  Widget _dayCell(DateTime day, Map<String, int> leaveColors) {
     final entry = _state.entries[dateKey(day)];
     final isLeave = entry?.isLeave ?? false;
+    final leaveIndex = leaveColors[dateKey(day)];
     final isRangeStart = _rangeStart != null && isSameDay(day, _rangeStart!);
     Color background = Colors.transparent;
     Color textColor = Colors.black87;
@@ -429,11 +506,24 @@ class _HomeScreenState extends State<HomeScreen> {
       background = Colors.yellow.shade200;
       textColor = Colors.orange.shade900;
     }
+    if (leaveIndex != null) {
+      background = _leaveColors[leaveIndex % _leaveColors.length];
+      textColor = _leaveBorderColors[leaveIndex % _leaveBorderColors.length];
+    }
     if (isRangeStart) {
       background = Colors.deepOrange.shade300;
       textColor = Colors.white;
     }
     final isSelected = isSameDay(day, _selectedDay) && !_rangeMode;
+    Border? border;
+    if (isSelected) {
+      border = Border.all(color: Colors.indigo, width: 2);
+    } else if (leaveIndex != null) {
+      border = Border.all(
+        color: _leaveBorderColors[leaveIndex % _leaveBorderColors.length],
+        width: 2,
+      );
+    }
 
     return AspectRatio(
       aspectRatio: 1,
@@ -445,9 +535,7 @@ class _HomeScreenState extends State<HomeScreen> {
           decoration: BoxDecoration(
             color: background,
             borderRadius: BorderRadius.circular(10),
-            border: isSelected
-                ? Border.all(color: Colors.indigo, width: 2)
-                : null,
+            border: border,
           ),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -457,7 +545,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 style: TextStyle(color: textColor, fontWeight: FontWeight.bold),
               ),
               if (isLeave)
-                Icon(Icons.beach_access, size: 13, color: textColor)
+                Icon(Icons.flight_takeoff, size: 13, color: textColor)
               else if (entry != null && entry.hasData)
                 Container(
                   width: 5,
@@ -475,6 +563,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _calendar() {
+    final leaveColors = _leaveColorIndexes();
     final first = DateTime(_month.year, _month.month, 1);
     final daysInMonth = DateTime(_month.year, _month.month + 1, 0).day;
     final offset = first.weekday - 1;
@@ -482,7 +571,7 @@ class _HomeScreenState extends State<HomeScreen> {
       ...List<Widget>.generate(offset, (_) => const SizedBox.shrink()),
       ...List<Widget>.generate(daysInMonth, (index) {
         final day = DateTime(_month.year, _month.month, index + 1);
-        return _dayCell(day);
+        return _dayCell(day, leaveColors);
       }),
     ];
     while (cells.length % 7 != 0) {
@@ -672,7 +761,7 @@ class _HomeScreenState extends State<HomeScreen> {
             _calendar(),
             const SizedBox(height: 16),
             const Text(
-              'Sobota — żółty, niedziela — czerwony, urlop — ikona plaży.',
+              'Sobota — żółty, niedziela — czerwony, urlop — kolorowy z obwódką.',
               style: TextStyle(fontSize: 12, color: Colors.grey),
             ),
             const SizedBox(height: 12),

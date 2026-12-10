@@ -15,6 +15,9 @@ class WeekSummary extends StatelessWidget {
     required this.onClose,
   });
 
+  String _compactDuration(int minutes) =>
+      formatDuration(minutes).replaceFirst(' h', 'h');
+
   @override
   Widget build(BuildContext context) {
     final monday = mondayOf(anchor);
@@ -154,18 +157,62 @@ class WeekSummary extends StatelessWidget {
                   ),
                 ),
                 title: Text(formatDatePl(day)),
-                subtitle: entry.isLeave
-                    ? const Text('Urlop')
-                    : Text(
-                        'Praca ${formatDuration(entry.workMinutes)} · '
-                        'Jazda ${formatDuration(entry.drivingMinutes)} · '
-                        '45 min ${formatDuration(entry.break45Minutes)} · '
-                        'Nocne ${formatDuration(entry.nightBreakMinutes)}',
-                      style: const TextStyle(fontSize: 11),
-                    ),
+                subtitle: Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: entry.isLeave
+                      ? [
+                          const _TimeChip(text: 'Urlop', color: Colors.deepOrange),
+                        ]
+                      : [
+                          _TimeChip(
+                            text: 'Praca ${_compactDuration(entry.workMinutes)}',
+                            color: Colors.indigo,
+                          ),
+                          _TimeChip(
+                            text: 'Jazda ${_compactDuration(entry.drivingMinutes)}',
+                            color: Colors.teal,
+                          ),
+                          _TimeChip(
+                            text: 'Pauzy 45 ${_compactDuration(entry.break45Minutes)}',
+                            color: Colors.orange.shade800,
+                          ),
+                          _TimeChip(
+                            text: 'Nocne ${_compactDuration(entry.nightBreakMinutes)}',
+                            color: Colors.deepPurple,
+                          ),
+                        ],
+                ),
               );
             }),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TimeChip extends StatelessWidget {
+  final String text;
+  final Color color;
+
+  const _TimeChip({required this.text, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.10),
+        border: Border.all(color: color.withValues(alpha: 0.45)),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: 11,
+          color: color,
+          fontWeight: FontWeight.w600,
         ),
       ),
     );

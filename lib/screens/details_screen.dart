@@ -171,7 +171,7 @@ class DetailsScreen extends StatelessWidget {
                   child: Card(
                     child: ListTile(
                       leading: const Icon(
-                        Icons.beach_access,
+                        Icons.flight_takeoff,
                         color: Colors.deepOrange,
                       ),
                       title: Text(
