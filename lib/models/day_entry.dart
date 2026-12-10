@@ -162,6 +162,8 @@ class DayEntry {
 
   int get break45Minutes => break45Count * 45;
 
+  int get nightBreakMinutes => dailyBreakMinutes;
+
   int get totalBreakMinutes =>
       break45Minutes + dailyBreakMinutes + otherBreak.minutes;
 

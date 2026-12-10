@@ -26,7 +26,10 @@ class WeekSummary extends StatelessWidget {
     final entries = days.map(state.entryFor).toList(growable: false);
     final work = entries.fold<int>(0, (sum, entry) => sum + entry.workMinutes);
     final driving = entries.fold<int>(0, (sum, entry) => sum + entry.drivingMinutes);
-    final breaks = entries.fold<int>(0, (sum, entry) => sum + entry.totalBreakMinutes);
+    final breaks45 =
+        entries.fold<int>(0, (sum, entry) => sum + entry.break45Minutes);
+    final nightBreaks =
+        entries.fold<int>(0, (sum, entry) => sum + entry.nightBreakMinutes);
     final weekendBreaks = state.entries.values
         .where((entry) =>
             entry.weekendBreak != null &&
@@ -70,8 +73,14 @@ class WeekSummary extends StatelessWidget {
                 _StatCard(label: 'Czas pracy', value: formatDuration(work), color: Colors.indigo),
                 const SizedBox(width: 8),
                 _StatCard(label: 'Czas jazdy', value: formatDuration(driving), color: Colors.teal),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                _StatCard(label: 'Pauzy 45 min', value: formatDuration(breaks45), color: Colors.orange),
                 const SizedBox(width: 8),
-                _StatCard(label: 'Pauzy', value: formatDuration(breaks), color: Colors.orange),
+                _StatCard(label: 'Pauzy nocne', value: formatDuration(nightBreaks), color: Colors.deepPurple),
               ],
             ),
             const SizedBox(height: 18),
@@ -150,7 +159,8 @@ class WeekSummary extends StatelessWidget {
                     : Text(
                         'Praca ${formatDuration(entry.workMinutes)} · '
                         'Jazda ${formatDuration(entry.drivingMinutes)} · '
-                        'Pauzy ${formatDuration(entry.totalBreakMinutes)}',
+                        '45 min ${formatDuration(entry.break45Minutes)} · '
+                        'Nocne ${formatDuration(entry.nightBreakMinutes)}',
                       style: const TextStyle(fontSize: 11),
                     ),
               );

@@ -56,6 +56,16 @@ class _HomeScreenState extends State<HomeScreen> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
   }
 
+  bool _rangeIsAllLeave(DateTime from, DateTime to) {
+    var day = DateTime(from.year, from.month, from.day);
+    final end = DateTime(to.year, to.month, to.day);
+    while (!day.isAfter(end)) {
+      if (_state.entries[dateKey(day)]?.isLeave != true) return false;
+      day = day.add(const Duration(days: 1));
+    }
+    return true;
+  }
+
   void _onDayTap(DateTime day) {
     if (_rangeMode) {
       if (_rangeStart == null) {
@@ -65,9 +75,13 @@ class _HomeScreenState extends State<HomeScreen> {
       final start = _rangeStart!;
       final from = start.isBefore(day) ? start : day;
       final to = start.isBefore(day) ? day : start;
-      _update(_state.withLeaveRange(from, to, true));
+      final remove = _rangeIsAllLeave(from, to);
+      _update(_state.withLeaveRange(from, to, !remove));
       setState(() => _rangeStart = null);
-      _snack('Urlop: ${formatDatePl(from)} – ${formatDatePl(to)}');
+      _snack(
+        '${remove ? 'Usunięto urlop' : 'Urlop'}: '
+        '${formatDatePl(from)} – ${formatDatePl(to)}',
+      );
       return;
     }
     setState(() => _selectedDay = day);
@@ -118,6 +132,7 @@ class _HomeScreenState extends State<HomeScreen> {
         onSave: (entry) {
           Navigator.of(context).pop();
           _update(_state.withEntry(entry));
+          _snack('Dzień został poprawnie zapisany');
         },
         onDelete: () {
           Navigator.of(context).pop();
@@ -364,7 +379,8 @@ class _HomeScreenState extends State<HomeScreen> {
             Expanded(
               child: Text(
                 _rangeMode
-                    ? 'Zaznacz pierwszy i ostatni dzień urlopu'
+                    ? 'Zaznacz pierwszy i ostatni dzień urlopu '
+                        '(ponowne zaznaczenie tego samego okresu usunie urlop)'
                     : 'Kliknij dzień, aby wybrać widok dzień / tydzień',
                 style: const TextStyle(fontSize: 13),
               ),

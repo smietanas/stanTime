@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../models/day_entry.dart';
 import '../utils/time_utils.dart';
@@ -21,8 +22,11 @@ class DayEditor extends StatefulWidget {
 
 class _DayEditorState extends State<DayEditor> {
   late DayEntry _entry;
-  late TextEditingController _driving;
-  late TextEditingController _dailyBreak;
+  late TextEditingController _drivingHours;
+  late TextEditingController _drivingMinutes;
+  late TextEditingController _dailyBreakHours;
+  late TextEditingController _dailyBreakMinutes;
+  late TextEditingController _otherHours;
   late TextEditingController _otherMinutes;
   late TextEditingController _otherNote;
   late bool _otherEnabled;
@@ -31,27 +35,53 @@ class _DayEditorState extends State<DayEditor> {
   void initState() {
     super.initState();
     _entry = DayEntry.from(widget.initial);
-    _driving = TextEditingController(
-      text: _entry.drivingMinutes == 0 ? '' : hoursLabel(_entry.drivingMinutes),
+    _drivingHours = TextEditingController(
+      text: _hoursText(_entry.drivingMinutes),
     );
-    _dailyBreak = TextEditingController(
-      text: _entry.dailyBreakMinutes == 0
-          ? ''
-          : hoursLabel(_entry.dailyBreakMinutes),
+    _drivingMinutes = TextEditingController(
+      text: _minutesText(_entry.drivingMinutes),
+    );
+    _dailyBreakHours = TextEditingController(
+      text: _hoursText(_entry.dailyBreakMinutes),
+    );
+    _dailyBreakMinutes = TextEditingController(
+      text: _minutesText(_entry.dailyBreakMinutes),
+    );
+    _otherHours = TextEditingController(
+      text: _hoursText(_entry.otherBreak.minutes),
     );
     _otherMinutes = TextEditingController(
-      text: _entry.otherBreak.minutes == 0
-          ? ''
-          : hoursLabel(_entry.otherBreak.minutes),
+      text: _minutesText(_entry.otherBreak.minutes),
     );
     _otherNote = TextEditingController(text: _entry.otherBreak.note);
     _otherEnabled = !_entry.otherBreak.isEmpty;
   }
 
+  String _hoursText(int minutes) =>
+      minutes == 0 ? '' : (minutes ~/ 60).toString();
+
+  String _minutesText(int minutes) =>
+      minutes == 0 ? '' : (minutes % 60).toString();
+
+  int _totalMinutes(
+    TextEditingController hours,
+    TextEditingController minutes,
+  ) {
+    final h = int.tryParse(hours.text.trim()) ?? 0;
+    final m = int.tryParse(minutes.text.trim()) ?? 0;
+    return Duration(
+      hours: h < 0 ? 0 : h,
+      minutes: m < 0 ? 0 : m,
+    ).inMinutes;
+  }
+
   @override
   void dispose() {
-    _driving.dispose();
-    _dailyBreak.dispose();
+    _drivingHours.dispose();
+    _drivingMinutes.dispose();
+    _dailyBreakHours.dispose();
+    _dailyBreakMinutes.dispose();
+    _otherHours.dispose();
     _otherMinutes.dispose();
     _otherNote.dispose();
     super.dispose();
@@ -59,11 +89,11 @@ class _DayEditorState extends State<DayEditor> {
 
   void _save() {
     _entry
-      ..drivingMinutes = parseHoursText(_driving.text) ?? 0
-      ..dailyBreakMinutes = parseHoursText(_dailyBreak.text) ?? 0
+      ..drivingMinutes = _totalMinutes(_drivingHours, _drivingMinutes)
+      ..dailyBreakMinutes = _totalMinutes(_dailyBreakHours, _dailyBreakMinutes)
       ..otherBreak = _otherEnabled
           ? OtherBreak(
-              minutes: parseHoursText(_otherMinutes.text) ?? 0,
+              minutes: _totalMinutes(_otherHours, _otherMinutes),
               note: _otherNote.text.trim(),
             )
           : OtherBreak();
@@ -148,15 +178,46 @@ class _DayEditorState extends State<DayEditor> {
     );
   }
 
-  Widget _hoursField(String label, TextEditingController controller) {
-    return TextField(
-      controller: controller,
-      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-      decoration: InputDecoration(
-        labelText: label,
-        suffixText: 'h',
-        border: const OutlineInputBorder(),
-      ),
+  Widget _durationFields(
+    String label,
+    TextEditingController hours,
+    TextEditingController minutes,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label),
+        const SizedBox(height: 6),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: hours,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: const InputDecoration(
+                  labelText: 'Godziny',
+                  suffixText: 'h',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: TextField(
+                controller: minutes,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: const InputDecoration(
+                  labelText: 'Minuty',
+                  suffixText: 'min',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 
@@ -227,7 +288,9 @@ class _DayEditorState extends State<DayEditor> {
         left: 20,
         right: 20,
         top: 16,
-        bottom: MediaQuery.of(context).viewInsets.bottom + 16,
+        bottom: MediaQuery.of(context).viewInsets.bottom +
+            MediaQuery.of(context).viewPadding.bottom +
+            32,
       ),
       child: SingleChildScrollView(
         child: Column(
@@ -275,7 +338,11 @@ class _DayEditorState extends State<DayEditor> {
                       ),
                     ),
                     const SizedBox(height: 8),
-                    _hoursField('Dzienny czas jazdy', _driving),
+                    _durationFields(
+                      'Dzienny czas jazdy',
+                      _drivingHours,
+                      _drivingMinutes,
+                    ),
                     const SizedBox(height: 12),
                     Row(
                       children: [
@@ -296,7 +363,11 @@ class _DayEditorState extends State<DayEditor> {
                       ],
                     ),
                     const SizedBox(height: 8),
-                    _hoursField('Pauzy dzienne', _dailyBreak),
+                    _durationFields(
+                      'Pauzy nocne',
+                      _dailyBreakHours,
+                      _dailyBreakMinutes,
+                    ),
                     const SizedBox(height: 12),
                     CheckboxListTile(
                       contentPadding: EdgeInsets.zero,
@@ -305,7 +376,11 @@ class _DayEditorState extends State<DayEditor> {
                       onChanged: (value) => setState(() => _otherEnabled = value ?? false),
                     ),
                     if (_otherEnabled) ...[
-                      _hoursField('Czas dodatkowej pauzy', _otherMinutes),
+                      _durationFields(
+                        'Czas dodatkowej pauzy',
+                        _otherHours,
+                        _otherMinutes,
+                      ),
                       const SizedBox(height: 12),
                       TextField(
                         controller: _otherNote,

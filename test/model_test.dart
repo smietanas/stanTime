@@ -27,6 +27,7 @@ void main() {
     expect(copy.workMinutes, 9 * 60);
     expect(copy.drivingMinutes, 150);
     expect(copy.break45Minutes, 90);
+    expect(copy.nightBreakMinutes, 45);
     expect(copy.totalBreakMinutes, 165);
     expect(copy.otherBreak.note, 'kawa');
     expect(copy.weekendBreak!.totalMinutes, 67 * 60);
@@ -42,5 +43,23 @@ void main() {
     expect(state.entries.length, 4);
     expect(state.entries.values.every((entry) => entry.isLeave), isTrue);
     expect(state.entryFor(DateTime(2026, 12, 5)).workMinutes, 0);
+  });
+  test('leave range removal keeps other day data', () {
+    final marked = AppState().withLeaveRange(
+      DateTime(2026, 12, 4),
+      DateTime(2026, 12, 7),
+      true,
+    );
+    final withData = marked.withEntry(
+      DayEntry(date: '2026-12-05', drivingMinutes: 120, isLeave: true),
+    );
+    final cleared = withData.withLeaveRange(
+      DateTime(2026, 12, 4),
+      DateTime(2026, 12, 7),
+      false,
+    );
+
+    expect(cleared.entries.values.every((entry) => !entry.isLeave), isTrue);
+    expect(cleared.entries['2026-12-05']!.drivingMinutes, 120);
   });
 }

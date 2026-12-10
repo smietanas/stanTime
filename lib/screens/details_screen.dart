@@ -100,8 +100,10 @@ class DetailsScreen extends StatelessWidget {
         state.entries.values.fold<int>(0, (sum, e) => sum + e.workMinutes);
     final totalDriving =
         state.entries.values.fold<int>(0, (sum, e) => sum + e.drivingMinutes);
-    final totalBreaks = state.entries.values
-        .fold<int>(0, (sum, e) => sum + e.totalBreakMinutes);
+    final totalBreaks45 = state.entries.values
+        .fold<int>(0, (sum, e) => sum + e.break45Minutes);
+    final totalNightBreaks = state.entries.values
+        .fold<int>(0, (sum, e) => sum + e.nightBreakMinutes);
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
@@ -136,8 +138,14 @@ class DetailsScreen extends StatelessWidget {
                 _Stat(label: 'Praca', value: formatDuration(totalWork)),
                 const SizedBox(width: 8),
                 _Stat(label: 'Jazda', value: formatDuration(totalDriving)),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                _Stat(label: 'Pauzy 45 min', value: formatDuration(totalBreaks45)),
                 const SizedBox(width: 8),
-                _Stat(label: 'Pauzy', value: formatDuration(totalBreaks)),
+                _Stat(label: 'Pauzy nocne', value: formatDuration(totalNightBreaks)),
               ],
             ),
             const SizedBox(height: 20),
